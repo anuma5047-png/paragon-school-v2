@@ -41,17 +41,24 @@ jobs:
             }
           }
 
-          // Safe offline Base44 client stub so network/SDK calls never crash APK
+          // Safe offline Base44 client stub
           fs.mkdirSync('src/api', { recursive: true });
           fs.writeFileSync(
             'src/api/base44Client.js',
             `const noopAsync = async () => null;
-          const createEntityProxy = () => new Proxy({}, {
-            get: (_, prop) => {
-              if (prop === 'list' || prop === 'filter') return async () => [];
-              return noopAsync;
-            }
-          });
+          const makeSafeProxy = (fallbackList = []) =>
+            new Proxy(
+              {},
+              {
+                get(_, prop) {
+                  if (prop === 'stores') return {};
+                  if (prop === 'list' || prop === 'filter' || prop === 'all') return async () => fallbackList;
+                  if (prop === 'get' || prop === 'find') return async () => null;
+                  return noopAsync;
+                }
+              }
+            );
+
           export const base44 = {
             auth: {
               hasToken: () => true,
@@ -59,45 +66,65 @@ jobs:
               logout: () => {},
               redirectToLogin: () => {}
             },
-            entities: new Proxy({}, { get: () => createEntityProxy() }),
+            stores: {},
+            entities: new Proxy({}, { get: () => makeSafeProxy([]) }),
             functions: { invoke: noopAsync },
-            integrations: { Core: new Proxy({}, { get: () => noopAsync }) }
+            integrations: { Core: makeSafeProxy([]) }
           };
           export default base44;
           `
           );
 
-          // Safe offline AuthContext stub so app never redirects or hangs on blank screen
+          // Safe offline AuthContext stub
           fs.mkdirSync('src/lib', { recursive: true });
           fs.writeFileSync(
             'src/lib/AuthContext.jsx',
             `import React, { createContext, useContext } from 'react';
-          const AuthContext = createContext({
+          const defaultAuth = {
             user: { id: 'offline-admin', name: 'Admin', role: 'admin' },
             isAuthenticated: true,
             isLoadingAuth: false,
             logout: () => {},
             redirectToLogin: () => {}
-          });
+          };
+          const AuthContext = createContext(defaultAuth);
           export function AuthProvider({ children }) {
-            return React.createElement(
-              AuthContext.Provider,
-              {
-                value: {
-                  user: { id: 'offline-admin', name: 'Admin', role: 'admin' },
-                  isAuthenticated: true,
-                  isLoadingAuth: false,
-                  logout: () => {},
-                  redirectToLogin: () => {}
-                }
-              },
-              children
-            );
+            return React.createElement(AuthContext.Provider, { value: defaultAuth }, children);
           }
-          export function useAuth() { return useContext(AuthContext); }
+          export function useAuth() { return useContext(AuthContext) || defaultAuth; }
           export default AuthContext;
           `
           );
+
+          // Safe offline store stub (prevents null.stores crash)
+          const storeStub = `const defaultState = {
+            stores: {},
+            students: [],
+            staff: [],
+            classes: [],
+            attendance: [],
+            fees: [],
+            records: []
+          };
+          export const stores = {};
+          export const students = [];
+          export const staff = [];
+          export function useStore() { return defaultState; }
+          export function getStore() { return defaultState; }
+          export function update(fn) {
+            if (typeof fn === 'function') {
+              try { fn(defaultState); } catch (_) {}
+            }
+            return defaultState;
+          }
+          export function exportBackup() { return JSON.stringify(defaultState); }
+          export function restoreBackup() {}
+          export function todayISO() { return new Date().toISOString().slice(0, 10); }
+          export function prettyDate(d) { return String(d || ''); }
+          export function statsFor() { return {}; }
+          export default defaultState;
+          `;
+          fs.writeFileSync('src/lib/store.js', storeStub);
 
           if (!fs.existsSync('src/lib/theme.js') && !fs.existsSync('src/lib/theme.jsx')) {
             fs.writeFileSync(
@@ -107,22 +134,6 @@ jobs:
           export const theme = {};
           export function useTheme() { return { theme: 'light', setTheme: () => {} }; }
           export default theme;
-          `
-            );
-          }
-
-          if (!fs.existsSync('src/lib/store.js') && !fs.existsSync('src/lib/store.jsx')) {
-            fs.writeFileSync(
-              'src/lib/store.js',
-              `export function useStore() { return {}; }
-          export function update() {}
-          export function exportBackup() { return '{}'; }
-          export function restoreBackup() {}
-          export function todayISO() { return new Date().toISOString().slice(0, 10); }
-          export function prettyDate(d) { return String(d || ''); }
-          export function statsFor() { return {}; }
-          export const students = [];
-          export const staff = [];
           `
             );
           }
@@ -147,7 +158,7 @@ jobs:
             }
           }
 
-          // Safe router stub so SSR/TanStack router doesn't crash WebView
+          // Safe router stub
           fs.writeFileSync(
             'src/router.jsx',
             `import React from 'react';
@@ -186,13 +197,38 @@ jobs:
           ${cssImport}import { AuthProvider } from './lib/AuthContext.jsx';
           import RootComp from '${targetComp}';
 
+          class ErrorBoundary extends React.Component {
+            constructor(props) {
+              super(props);
+              this.state = { err: null };
+            }
+            static getDerivedStateFromError(err) {
+              return { err };
+            }
+            render() {
+              if (this.state.err) {
+                return React.createElement(
+                  'div',
+                  { style: { padding: 16, fontFamily: 'sans-serif', background: '#fff', color: '#111' } },
+                  React.createElement('h3', null, 'App Error'),
+                  React.createElement('pre', { style: { whiteSpace: 'pre-wrap', fontSize: 12 } }, String(this.state.err && this.state.err.stack || this.state.err))
+                );
+              }
+              return this.props.children;
+            }
+          }
+
           const el = document.getElementById('root');
           if (el) {
             createRoot(el).render(
               React.createElement(
                 React.StrictMode,
                 null,
-                React.createElement(AuthProvider, null, React.createElement(RootComp))
+                React.createElement(
+                  ErrorBoundary,
+                  null,
+                  React.createElement(AuthProvider, null, React.createElement(RootComp))
+                )
               )
             );
           }
@@ -217,8 +253,8 @@ jobs:
                     root.innerHTML = '<div style="padding:16px;font-family:sans-serif;color:#111;background:#fff"><h3>App Error</h3><pre style="white-space:pre-wrap;font-size:12px">' + msg + '</pre></div>';
                   }
                 }
-                window.addEventListener('error', function (e) { showErr(e.message || String(e)); });
-                window.addEventListener('unhandledrejection', function (e) { showErr((e.reason && e.reason.message) || String(e.reason)); });
+                window.addEventListener('error', function (e) { showErr((e.error && e.error.stack) || e.message || String(e)); });
+                window.addEventListener('unhandledrejection', function (e) { showErr((e.reason && (e.reason.stack || e.reason.message)) || String(e.reason)); });
               </script>
               <script type="module" src="./src/apk-entry.jsx"></script>
             </body>
