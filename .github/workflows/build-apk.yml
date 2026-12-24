@@ -17,8 +17,37 @@ jobs:
           java-version: 17
       - name: Install dependencies
         run: npm ci || npm install
-      - name: Prepare Vite config for offline APK
+      - name: Prepare Vite config and entry for offline APK
         run: |
+          if [ ! -f index.html ]; then
+            FOUND_HTML=$(find . -maxdepth 3 -name "index.html" -not -path "./node_modules/*" | head -n 1)
+            if [ -n "$FOUND_HTML" ]; then
+              cp "$FOUND_HTML" ./index.html
+            else
+              ENTRY_FILE="src/main.jsx"
+              for f in src/main.tsx src/main.jsx src/index.jsx src/index.tsx AppShell.jsx src/App.jsx; do
+                if [ -f "$f" ]; then
+                  ENTRY_FILE="$f"
+                  break
+                fi
+              done
+              cat << EOF > index.html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Paragon Public School</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/${ENTRY_FILE}"></script>
+  </body>
+</html>
+EOF
+            fi
+          fi
+
           cat << 'EOF' > vite.config.js
           import { defineConfig } from 'vite';
           import react from '@vitejs/plugin-react';
