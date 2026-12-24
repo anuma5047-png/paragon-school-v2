@@ -157,16 +157,27 @@ jobs:
           `
           );
 
-          const cssCandidates = ['src/index.css', 'src/App.css', 'src/globals.css', 'index.css', 'globals.css'];
+          // Copy CSS into src/ so Vite/Rolldown always resolves it cleanly
+          const cssCandidates = ['src/index.css', 'src/App.css', 'src/globals.css', 'index.css', 'App.css', 'globals.css'];
           const foundCss = cssCandidates.find((f) => fs.existsSync(f));
+
+          let cssImport = '';
+          if (foundCss) {
+            const fileName = path.basename(foundCss);
+            const srcCssPath = path.join('src', fileName);
+            if (path.resolve(foundCss) !== path.resolve(srcCssPath)) {
+              fs.copyFileSync(foundCss, srcCssPath);
+            }
+            if (fs.existsSync(srcCssPath)) {
+              cssImport = `import './${fileName}';\n`;
+            }
+          }
 
           const targetComp = fs.existsSync('src/App.jsx')
             ? './App.jsx'
             : fs.existsSync('src/AppShell.jsx')
               ? './AppShell.jsx'
               : './components/AppShell.jsx';
-
-          const cssImport = foundCss ? `import './${foundCss.replace(/^src\//, '')}';\n` : '';
 
           fs.writeFileSync(
             'src/apk-entry.jsx',
