@@ -17,6 +17,21 @@ jobs:
           java-version: 17
       - name: Install dependencies
         run: npm ci || npm install
+      - name: Prepare Vite config for offline APK
+        run: |
+          cat << 'EOF' > vite.config.js
+          import { defineConfig } from 'vite';
+          import react from '@vitejs/plugin-react';
+
+          export default defineConfig({
+            plugins: [react()],
+            build: {
+              outDir: 'dist',
+              emptyOutDir: true
+            }
+          });
+          EOF
+          npm install -D @vitejs/plugin-react || true
       - name: Build web app
         run: npm run build
       - name: Setup Capacitor Android
