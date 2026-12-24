@@ -25,7 +25,7 @@ jobs:
 
           fs.mkdirSync('src', { recursive: true });
 
-          const folders = ['lib', 'components', 'hooks', 'api', 'routes', 'pages', 'utils', 'context'];
+          const folders = ['lib', 'components', 'hooks', 'api', 'routes', 'pages', 'utils', 'context', 'store'];
           for (const folder of folders) {
             if (fs.existsSync(folder) && fs.statSync(folder).isDirectory()) {
               fs.cpSync(folder, path.join('src', folder), { recursive: true, force: false });
@@ -96,7 +96,7 @@ jobs:
           `
           );
 
-          // Safe offline store stub (prevents null.stores crash)
+          // Safe offline store stub (write .js and .jsx variants)
           const storeStub = `const defaultState = {
             stores: {},
             students: [],
@@ -125,6 +125,8 @@ jobs:
           export default defaultState;
           `;
           fs.writeFileSync('src/lib/store.js', storeStub);
+          fs.writeFileSync('src/lib/store.jsx', storeStub);
+          fs.writeFileSync('src/store/index.js', storeStub);
 
           if (!fs.existsSync('src/lib/theme.js') && !fs.existsSync('src/lib/theme.jsx')) {
             fs.writeFileSync(
@@ -196,6 +198,25 @@ jobs:
           import { createRoot } from 'react-dom/client';
           ${cssImport}import { AuthProvider } from './lib/AuthContext.jsx';
           import RootComp from '${targetComp}';
+
+          // Last-resort guard if any Context returns null and code reads .stores
+          const origCreateContext = React.createContext.bind(React);
+          React.createContext = function patchedCreateContext(defaultValue) {
+            const safeDefault =
+              defaultValue === null
+                ? new Proxy({}, { get: (_, p) => (p === 'stores' ? {} : undefined) })
+                : defaultValue;
+            const ctx = origCreateContext(safeDefault);
+            const origProvider = ctx.Provider;
+            ctx.Provider = function SafeProvider(props) {
+              const val =
+                props && props.value === null
+                  ? new Proxy({}, { get: (_, p) => (p === 'stores' ? {} : undefined) })
+                  : props.value;
+              return React.createElement(origProvider, { ...props, value: val });
+            };
+            return ctx;
+          };
 
           class ErrorBoundary extends React.Component {
             constructor(props) {
