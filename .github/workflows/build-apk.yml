@@ -52,8 +52,9 @@ jobs:
               {
                 get(_, prop) {
                   if (prop === 'stores') return {};
+                  if (prop === 'get') return () => null;
                   if (prop === 'list' || prop === 'filter' || prop === 'all') return async () => fallbackList;
-                  if (prop === 'get' || prop === 'find') return async () => null;
+                  if (prop === 'find') return async () => null;
                   return noopAsync;
                 }
               }
@@ -96,7 +97,7 @@ jobs:
           `
           );
 
-          // Safe offline store stub (write .js, .jsx, and src/store/index.js safely)
+          // Safe offline store stub (compatible with Zustand / useSyncExternalStore selectors)
           const storeStub = `const defaultState = {
             stores: {},
             students: [],
@@ -104,17 +105,34 @@ jobs:
             classes: [],
             attendance: [],
             fees: [],
-            records: []
+            records: [],
+            get: () => null,
+            set: () => {},
+            update: () => {}
           };
+          const listeners = new Set();
+          function subscribe(fn) {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+          }
+          function getState() { return defaultState; }
+          function setState(partial) {
+            if (typeof partial === 'function') {
+              try { partial(defaultState); } catch (_) {}
+            } else if (partial && typeof partial === 'object') {
+              Object.assign(defaultState, partial);
+            }
+            listeners.forEach((fn) => { try { fn(defaultState, defaultState); } catch (_) {} });
+          }
           export const stores = {};
           export const students = [];
           export const staff = [];
-          export function useStore() { return defaultState; }
+          export function useStore(selector) {
+            return typeof selector === 'function' ? selector(defaultState) : defaultState;
+          }
           export function getStore() { return defaultState; }
           export function update(fn) {
-            if (typeof fn === 'function') {
-              try { fn(defaultState); } catch (_) {}
-            }
+            setState(fn);
             return defaultState;
           }
           export function exportBackup() { return JSON.stringify(defaultState); }
@@ -122,7 +140,11 @@ jobs:
           export function todayISO() { return new Date().toISOString().slice(0, 10); }
           export function prettyDate(d) { return String(d || ''); }
           export function statsFor() { return {}; }
-          export default defaultState;
+          useStore.getState = getState;
+          useStore.setState = setState;
+          useStore.subscribe = subscribe;
+          useStore.getInitialState = getState;
+          export default useStore;
           `;
           fs.mkdirSync('src/store', { recursive: true });
           fs.writeFileSync('src/lib/store.js', storeStub);
@@ -193,26 +215,14 @@ jobs:
               ? './AppShell.jsx'
               : './components/AppShell.jsx';
 
-          // Separate context-guard module imported BEFORE RootComp
+          // Minimal null-only context guard (no Proxy on Provider values)
           fs.writeFileSync(
             'src/context-guard.js',
             `import React from 'react';
           const origCreateContext = React.createContext.bind(React);
           React.createContext = function patchedCreateContext(defaultValue) {
-            const safeDefault =
-              defaultValue === null
-                ? new Proxy({}, { get: (_, p) => (p === 'stores' ? {} : undefined) })
-                : defaultValue;
-            const ctx = origCreateContext(safeDefault);
-            const origProvider = ctx.Provider;
-            ctx.Provider = function SafeProvider(props) {
-              const val =
-                props && props.value === null
-                  ? new Proxy({}, { get: (_, p) => (p === 'stores' ? {} : undefined) })
-                  : props.value;
-              return React.createElement(origProvider, { ...props, value: val });
-            };
-            return ctx;
+            const safeDefault = defaultValue === null ? { stores: {} } : defaultValue;
+            return origCreateContext(safeDefault);
           };
           `
           );
@@ -289,7 +299,6 @@ jobs:
           </html>`
           );
 
-          // Plain Vite config without Cloudflare Worker or TanStack Start SSR plugins
           fs.writeFileSync(
             'vite.config.js',
             `import { defineConfig } from 'vite';
