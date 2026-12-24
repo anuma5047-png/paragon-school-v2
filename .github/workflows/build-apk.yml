@@ -31,20 +31,19 @@ jobs:
                   break
                 fi
               done
-              cat << EOF > index.html
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Paragon Public School</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/${ENTRY_FILE}"></script>
-  </body>
-</html>
-EOF
+              printf '%s\n' \
+                '<!doctype html>' \
+                '<html lang="en">' \
+                '  <head>' \
+                '    <meta charset="UTF-8" />' \
+                '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />' \
+                '    <title>Paragon Public School</title>' \
+                '  </head>' \
+                '  <body>' \
+                '    <div id="root"></div>' \
+                "    <script type=\"module\" src=\"/${ENTRY_FILE}\"></script>" \
+                '  </body>' \
+                '</html>' > index.html
             fi
           fi
 
