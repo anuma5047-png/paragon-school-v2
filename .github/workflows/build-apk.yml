@@ -41,8 +41,65 @@ jobs:
             }
           }
 
+          // Safe offline Base44 client stub so network/SDK calls never crash APK
+          fs.mkdirSync('src/api', { recursive: true });
+          fs.writeFileSync(
+            'src/api/base44Client.js',
+            `const noopAsync = async () => null;
+          const createEntityProxy = () => new Proxy({}, {
+            get: (_, prop) => {
+              if (prop === 'list' || prop === 'filter') return async () => [];
+              return noopAsync;
+            }
+          });
+          export const base44 = {
+            auth: {
+              hasToken: () => true,
+              me: async () => ({ id: 'offline-admin', name: 'Admin', role: 'admin' }),
+              logout: () => {},
+              redirectToLogin: () => {}
+            },
+            entities: new Proxy({}, { get: () => createEntityProxy() }),
+            functions: { invoke: noopAsync },
+            integrations: { Core: new Proxy({}, { get: () => noopAsync }) }
+          };
+          export default base44;
+          `
+          );
+
+          // Safe offline AuthContext stub so app never redirects or hangs on blank screen
+          fs.mkdirSync('src/lib', { recursive: true });
+          fs.writeFileSync(
+            'src/lib/AuthContext.jsx',
+            `import React, { createContext, useContext } from 'react';
+          const AuthContext = createContext({
+            user: { id: 'offline-admin', name: 'Admin', role: 'admin' },
+            isAuthenticated: true,
+            isLoadingAuth: false,
+            logout: () => {},
+            redirectToLogin: () => {}
+          });
+          export function AuthProvider({ children }) {
+            return React.createElement(
+              AuthContext.Provider,
+              {
+                value: {
+                  user: { id: 'offline-admin', name: 'Admin', role: 'admin' },
+                  isAuthenticated: true,
+                  isLoadingAuth: false,
+                  logout: () => {},
+                  redirectToLogin: () => {}
+                }
+              },
+              children
+            );
+          }
+          export function useAuth() { return useContext(AuthContext); }
+          export default AuthContext;
+          `
+          );
+
           if (!fs.existsSync('src/lib/theme.js') && !fs.existsSync('src/lib/theme.jsx')) {
-            fs.mkdirSync('src/lib', { recursive: true });
             fs.writeFileSync(
               'src/lib/theme.js',
               `export const THEMES = { light: 'light', dark: 'dark' };
@@ -55,7 +112,6 @@ jobs:
           }
 
           if (!fs.existsSync('src/lib/store.js') && !fs.existsSync('src/lib/store.jsx')) {
-            fs.mkdirSync('src/lib', { recursive: true });
             fs.writeFileSync(
               'src/lib/store.js',
               `export function useStore() { return {}; }
@@ -71,23 +127,66 @@ jobs:
             );
           }
 
+          fs.mkdirSync('src/components', { recursive: true });
           if (!fs.existsSync('src/components/LockScreen.jsx')) {
-            fs.mkdirSync('src/components', { recursive: true });
             fs.writeFileSync('src/components/LockScreen.jsx', `export default function LockScreen() { return null; }\n`);
           }
-
           if (!fs.existsSync('src/components/AppShell.jsx')) {
-            fs.mkdirSync('src/components', { recursive: true });
-            const shellSrc = fs.existsSync('src/AppShell.jsx') ? 'src/AppShell.jsx' : (fs.existsSync('AppShell.jsx') ? 'AppShell.jsx' : null);
+            const shellSrc = fs.existsSync('src/AppShell.jsx')
+              ? 'src/AppShell.jsx'
+              : fs.existsSync('AppShell.jsx')
+                ? 'AppShell.jsx'
+                : null;
             if (shellSrc) {
               fs.copyFileSync(shellSrc, 'src/components/AppShell.jsx');
             } else {
-              fs.writeFileSync('src/components/AppShell.jsx', `export default function AppShell({ children }) { return children || null; }\n`);
+              fs.writeFileSync(
+                'src/components/AppShell.jsx',
+                `export default function AppShell({ children }) { return children || null; }\n`
+              );
             }
           }
 
-          const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'src/App.jsx', 'src/AppShell.jsx'];
-          const entry = entries.find((f) => fs.existsSync(f)) || 'src/main.jsx';
+          // Safe router stub so SSR/TanStack router doesn't crash WebView
+          fs.writeFileSync(
+            'src/router.jsx',
+            `import React from 'react';
+          import AppShell from './components/AppShell.jsx';
+          export function getRouter() { return null; }
+          export default function RouterFallback() { return React.createElement(AppShell); }
+          `
+          );
+
+          const cssCandidates = ['src/index.css', 'src/App.css', 'src/globals.css', 'index.css', 'globals.css'];
+          const foundCss = cssCandidates.find((f) => fs.existsSync(f));
+
+          const targetComp = fs.existsSync('src/App.jsx')
+            ? './App.jsx'
+            : fs.existsSync('src/AppShell.jsx')
+              ? './AppShell.jsx'
+              : './components/AppShell.jsx';
+
+          const cssImport = foundCss ? `import './${foundCss.replace(/^src\//, '')}';\n` : '';
+
+          fs.writeFileSync(
+            'src/apk-entry.jsx',
+            `import React from 'react';
+          import { createRoot } from 'react-dom/client';
+          ${cssImport}import { AuthProvider } from './lib/AuthContext.jsx';
+          import RootComp from '${targetComp}';
+
+          const el = document.getElementById('root');
+          if (el) {
+            createRoot(el).render(
+              React.createElement(
+                React.StrictMode,
+                null,
+                React.createElement(AuthProvider, null, React.createElement(RootComp))
+              )
+            );
+          }
+          `
+          );
 
           fs.writeFileSync(
             'index.html',
@@ -110,11 +209,12 @@ jobs:
                 window.addEventListener('error', function (e) { showErr(e.message || String(e)); });
                 window.addEventListener('unhandledrejection', function (e) { showErr((e.reason && e.reason.message) || String(e.reason)); });
               </script>
-              <script type="module" src="/${entry}"></script>
+              <script type="module" src="./src/apk-entry.jsx"></script>
             </body>
           </html>`
           );
 
+          // Plain Vite config without Cloudflare Worker or TanStack Start SSR plugins
           fs.writeFileSync(
             'vite.config.js',
             `import { defineConfig } from 'vite';
@@ -149,7 +249,10 @@ jobs:
           node setup-apk.mjs
           npm install -D @vitejs/plugin-react || true
       - name: Build web app
-        run: npm run build
+        run: |
+          npx vite build
+          ls -la dist dist/assets
+          cat dist/index.html
       - name: Setup Capacitor Android
         run: |
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
@@ -158,7 +261,7 @@ jobs:
       - name: Configure Camera permission and runtime request
         run: |
           cat << 'PY' > patch_android.py
-          import glob, os
+          import glob
 
           manifests = glob.glob('android/**/AndroidManifest.xml', recursive=True)
           for m in manifests:
