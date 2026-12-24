@@ -74,6 +74,11 @@ jobs:
           export function prettyDate(d) {
             return String(d || '');
           }
+          export function statsFor() {
+            return {};
+          }
+          export const students = [];
+          export const staff = [];
           `
             );
           }
