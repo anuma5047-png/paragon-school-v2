@@ -17,7 +17,7 @@ jobs:
           java-version: 17
       - name: Install dependencies
         run: npm ci || npm install
-      - name: Prepare Vite config and entry for offline APK
+      - name: Prepare Vite config, entry, and offline stubs
         run: |
           cat << 'SCRIPT' > setup-apk.mjs
           import fs from 'fs';
@@ -25,19 +25,19 @@ jobs:
 
           fs.mkdirSync('src', { recursive: true });
 
-          const foldersToSync = ['lib', 'components', 'hooks', 'api', 'routes', 'pages', 'utils', 'context'];
-          for (const folder of foldersToSync) {
+          const folders = ['lib', 'components', 'hooks', 'api', 'routes', 'pages', 'utils', 'context'];
+          for (const folder of folders) {
             if (fs.existsSync(folder) && fs.statSync(folder).isDirectory()) {
-              const target = path.join('src', folder);
-              fs.cpSync(folder, target, { recursive: true, force: false });
+              fs.cpSync(folder, path.join('src', folder), { recursive: true, force: false });
             }
           }
 
-          const rootJsxFiles = fs.readdirSync('.').filter((f) => f.endsWith('.jsx') || f.endsWith('.tsx'));
-          for (const file of rootJsxFiles) {
-            const target = path.join('src', file);
-            if (!fs.existsSync(target)) {
-              fs.copyFileSync(file, target);
+          for (const file of fs.readdirSync('.')) {
+            if (file.endsWith('.jsx') || file.endsWith('.tsx')) {
+              const target = path.join('src', file);
+              if (!fs.existsSync(target)) {
+                fs.copyFileSync(file, target);
+              }
             }
           }
 
@@ -48,9 +48,7 @@ jobs:
               `export const THEMES = { light: 'light', dark: 'dark' };
           export function applyTheme() {}
           export const theme = {};
-          export function useTheme() {
-            return { theme: 'light', setTheme: () => {} };
-          }
+          export function useTheme() { return { theme: 'light', setTheme: () => {} }; }
           export default theme;
           `
             );
@@ -60,23 +58,13 @@ jobs:
             fs.mkdirSync('src/lib', { recursive: true });
             fs.writeFileSync(
               'src/lib/store.js',
-              `export function useStore() {
-            return {};
-          }
+              `export function useStore() { return {}; }
           export function update() {}
-          export function exportBackup() {
-            return '{}';
-          }
+          export function exportBackup() { return '{}'; }
           export function restoreBackup() {}
-          export function todayISO() {
-            return new Date().toISOString().slice(0, 10);
-          }
-          export function prettyDate(d) {
-            return String(d || '');
-          }
-          export function statsFor() {
-            return {};
-          }
+          export function todayISO() { return new Date().toISOString().slice(0, 10); }
+          export function prettyDate(d) { return String(d || ''); }
+          export function statsFor() { return {}; }
           export const students = [];
           export const staff = [];
           `
@@ -85,35 +73,22 @@ jobs:
 
           if (!fs.existsSync('src/components/LockScreen.jsx')) {
             fs.mkdirSync('src/components', { recursive: true });
-            fs.writeFileSync(
-              'src/components/LockScreen.jsx',
-              `import React from 'react';
-          export default function LockScreen() {
-            return null;
-          }
-          `
-            );
+            fs.writeFileSync('src/components/LockScreen.jsx', `export default function LockScreen() { return null; }\n`);
           }
 
           if (!fs.existsSync('src/components/AppShell.jsx')) {
             fs.mkdirSync('src/components', { recursive: true });
-            const sourceShell = fs.existsSync('src/AppShell.jsx') ? 'src/AppShell.jsx' : (fs.existsSync('AppShell.jsx') ? 'AppShell.jsx' : null);
-            if (sourceShell) {
-              fs.copyFileSync(sourceShell, 'src/components/AppShell.jsx');
+            const shellSrc = fs.existsSync('src/AppShell.jsx') ? 'src/AppShell.jsx' : (fs.existsSync('AppShell.jsx') ? 'AppShell.jsx' : null);
+            if (shellSrc) {
+              fs.copyFileSync(shellSrc, 'src/components/AppShell.jsx');
             } else {
-              fs.writeFileSync(
-                'src/components/AppShell.jsx',
-                `import React from 'react';
-          export default function AppShell({ children }) {
-            return children || null;
-          }
-          `
-              );
+              fs.writeFileSync('src/components/AppShell.jsx', `export default function AppShell({ children }) { return children || null; }\n`);
             }
           }
 
-          const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'src/AppShell.jsx', 'src/App.jsx'];
+          const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'src/App.jsx', 'src/AppShell.jsx'];
           const entry = entries.find((f) => fs.existsSync(f)) || 'src/main.jsx';
+
           fs.writeFileSync(
             'index.html',
             `<!doctype html>
@@ -126,12 +101,14 @@ jobs:
             <body>
               <div id="root"></div>
               <script>
-                window.addEventListener('error', function (e) {
+                function showErr(msg) {
                   var root = document.getElementById('root');
-                  if (root && !root.dataset.mounted) {
-                    root.innerHTML = '<div style="padding:16px;font-family:sans-serif"><h3>App Load Error</h3><pre style="white-space:pre-wrap">' + (e.message || e) + '</pre></div>';
+                  if (root) {
+                    root.innerHTML = '<div style="padding:16px;font-family:sans-serif;color:#111;background:#fff"><h3>App Error</h3><pre style="white-space:pre-wrap;font-size:12px">' + msg + '</pre></div>';
                   }
-                });
+                }
+                window.addEventListener('error', function (e) { showErr(e.message || String(e)); });
+                window.addEventListener('unhandledrejection', function (e) { showErr((e.reason && e.reason.message) || String(e.reason)); });
               </script>
               <script type="module" src="/${entry}"></script>
             </body>
@@ -148,14 +125,9 @@ jobs:
             base: './',
             plugins: [react()],
             resolve: {
-              alias: {
-                '@': path.resolve(__dirname, 'src')
-              }
+              alias: { '@': path.resolve(__dirname, 'src') }
             },
-            build: {
-              outDir: 'dist',
-              emptyOutDir: true
-            }
+            build: { outDir: 'dist', emptyOutDir: true }
           });
           `
           );
@@ -167,9 +139,7 @@ jobs:
                 appId: 'com.paragon.schoolmanagement',
                 appName: 'Paragon Public School',
                 webDir: 'dist',
-                server: {
-                  androidScheme: 'https'
-                }
+                server: { androidScheme: 'https' }
               },
               null,
               2
@@ -185,6 +155,53 @@ jobs:
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap add android || true
           npx cap sync android
+      - name: Configure Camera permission and runtime request
+        run: |
+          cat << 'PY' > patch_android.py
+          import glob, os
+
+          manifests = glob.glob('android/**/AndroidManifest.xml', recursive=True)
+          for m in manifests:
+              with open(m, 'r', encoding='utf-8') as f:
+                  xml = f.read()
+              if 'android.permission.CAMERA' not in xml:
+                  perm = (
+                      '<uses-permission android:name="android.permission.CAMERA" />\n'
+                      '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n\n    '
+                  )
+                  xml = xml.replace('<application', perm + '<application', 1)
+                  with open(m, 'w', encoding='utf-8') as f:
+                      f.write(xml)
+
+          activities = glob.glob('android/**/MainActivity.java', recursive=True)
+          for a in activities:
+              with open(a, 'r', encoding='utf-8') as f:
+                  code = f.read()
+              if 'Manifest.permission.CAMERA' not in code:
+                  imports = (
+                      'import android.Manifest;\n'
+                      'import android.content.pm.PackageManager;\n'
+                      'import android.os.Bundle;\n'
+                      'import androidx.core.app.ActivityCompat;\n'
+                      'import androidx.core.content.ContextCompat;\n'
+                  )
+                  code = code.replace('import com.getcapacitor.BridgeActivity;', imports + 'import com.getcapacitor.BridgeActivity;', 1)
+                  hook = (
+                      'public class MainActivity extends BridgeActivity {\n'
+                      '  @Override\n'
+                      '  public void onCreate(Bundle savedInstanceState) {\n'
+                      '    super.onCreate(savedInstanceState);\n'
+                      '    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {\n'
+                      '      ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, 1001);\n'
+                      '    }\n'
+                      '  }\n'
+                      '}'
+                  )
+                  code = code.replace('public class MainActivity extends BridgeActivity {}', hook, 1)
+                  with open(a, 'w', encoding='utf-8') as f:
+                      f.write(code)
+          PY
+          python3 patch_android.py
       - name: Generate icons from assets/pps-logo.png
         run: |
           if [ -f assets/pps-logo.png ]; then
