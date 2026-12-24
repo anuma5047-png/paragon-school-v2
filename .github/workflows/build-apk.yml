@@ -18,7 +18,67 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
       - name: Prepare Vite config and entry for offline APK
-        run: node -e "const fs=require('fs'),path=require('path'); if(!fs.existsSync('index.html')){ const entries=['src/main.tsx','src/main.jsx','src/index.jsx','src/index.tsx','AppShell.jsx','src/App.jsx']; const entry=entries.find(f=>fs.existsSync(f))||'src/main.jsx'; fs.writeFileSync('index.html','<!doctype html><html lang=\"en\"><head><meta charset=\"UTF-8\"/><meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\"/><title>Paragon Public School</title></head><body><div id=\"root\"></div><script type=\"module\" src=\"/'+entry+'\"></script></body></html>'); } if(!fs.existsSync('lib/theme.js')&&!fs.existsSync('src/lib/theme.js')){ fs.mkdirSync('lib',{recursive:true}); fs.writeFileSync('lib/theme.js','export const theme={}; export function useTheme(){return {theme:\"light\",setTheme:()=>{}};} export default theme;'); } fs.writeFileSync('vite.config.js','import { defineConfig } from \"vite\";\nimport react from \"@vitejs/plugin-react\";\nimport path from \"path\";\nexport default defineConfig({ plugins:[react()], resolve:{ alias:{ \"@\": path.resolve(__dirname, \"src\") } }, build:{ outDir:\"dist\", emptyOutDir:true } });\n');" && npm install -D @vitejs/plugin-react || true
+        run: |
+          cat << 'SCRIPT' > setup-apk.mjs
+          import fs from 'fs';
+          import path from 'path';
+
+          if (!fs.existsSync('index.html')) {
+            const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'AppShell.jsx', 'src/App.jsx'];
+            const entry = entries.find((f) => fs.existsSync(f)) || 'src/main.jsx';
+            fs.writeFileSync(
+              'index.html',
+              `<!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>Paragon Public School</title>
+            </head>
+            <body>
+              <div id="root"></div>
+              <script type="module" src="/${entry}"></script>
+            </body>
+          </html>`
+            );
+          }
+
+          if (!fs.existsSync('lib/theme.js') && !fs.existsSync('src/lib/theme.js')) {
+            fs.mkdirSync('lib', { recursive: true });
+            fs.writeFileSync(
+              'lib/theme.js',
+              `export const theme = {};
+          export function useTheme() {
+            return { theme: 'light', setTheme: () => {} };
+          }
+          export default theme;
+          `
+            );
+          }
+
+          fs.writeFileSync(
+            'vite.config.js',
+            `import { defineConfig } from 'vite';
+          import react from '@vitejs/plugin-react';
+          import path from 'path';
+
+          export default defineConfig({
+            plugins: [react()],
+            resolve: {
+              alias: {
+                '@': path.resolve(__dirname, 'src')
+              }
+            },
+            build: {
+              outDir: 'dist',
+              emptyOutDir: true
+            }
+          });
+          `
+          );
+          SCRIPT
+          node setup-apk.mjs
+          npm install -D @vitejs/plugin-react || true
       - name: Build web app
         run: npm run build
       - name: Setup Capacitor Android
