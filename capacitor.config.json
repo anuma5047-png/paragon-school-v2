@@ -1,0 +1,6 @@
+{
+  "appId": "com.paragon.schoolmanagement",
+  "appName": "Paragon Public School",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}

@@ -1,0 +1,153 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 96.1%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96.1%;
+    --muted-foreground: 0 0% 45.1%;
+    --accent: 0 0% 96.1%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 89.8%;
+    --input: 0 0% 89.8%;
+    --ring: 0 0% 3.9%;
+    --radius: 0.85rem;
+
+    /* PARAGON palette — replaced at runtime by the selected theme */
+    --c-brand: #3b3fbf;
+    --c-brand2: #2a2d8f;
+    --c-accent: #f0a91e;
+    --c-bg: #eceefa;
+    --c-surface: #ffffff;
+    --c-ink: #12142b;
+    --c-muted: #5b6079;
+    --c-line: #dfe3f0;
+    --c-tile: #a9b2e8;
+    --c-tile-ink: #0d0f26;
+    --c-ok: #12804a;
+    --c-warn: #b45309;
+    --c-danger: #b91c1c;
+
+    --font-heading: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-display: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    background: var(--c-bg);
+  }
+
+  body {
+    background: var(--c-bg);
+    color: var(--c-ink);
+    font-family: var(--font-body);
+    overscroll-behavior-y: none;
+  }
+
+  input, select, textarea {
+    font-size: 15px;
+  }
+
+  .urdu {
+    font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", serif;
+    direction: rtl;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl p-4;
+    background: var(--c-surface);
+    border: 1px solid var(--c-line);
+  }
+
+  .tile {
+    @apply flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left font-bold transition active:scale-[0.99];
+    background: var(--c-tile);
+    color: var(--c-tile-ink);
+  }
+
+  .tile-icon {
+    @apply grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-white/55;
+  }
+
+  .label {
+    @apply mb-1 block text-xs font-bold;
+    color: var(--c-muted);
+  }
+
+  .field {
+    @apply w-full rounded-xl px-3 py-2.5 text-sm font-semibold outline-none;
+    background: var(--c-surface);
+    border: 1px solid var(--c-line);
+    color: var(--c-ink);
+  }
+
+  .field:focus {
+    border-color: var(--c-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-brand) 22%, transparent);
+  }
+
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold transition active:scale-[0.98] disabled:opacity-50;
+  }
+
+  .btn-brand {
+    background: var(--c-brand);
+    color: #fff;
+  }
+
+  .btn-soft {
+    background: color-mix(in srgb, var(--c-brand) 12%, var(--c-surface));
+    color: var(--c-brand);
+    border: 1px solid color-mix(in srgb, var(--c-brand) 28%, transparent);
+  }
+
+  .btn-accent {
+    background: var(--c-accent);
+    color: #1a1206;
+  }
+
+  .btn-danger {
+    background: var(--c-danger);
+    color: #fff;
+  }
+
+  .section-title {
+    @apply mb-2 mt-5 px-1 text-sm font-black uppercase tracking-wide;
+    color: var(--c-ink);
+  }
+
+  .row-item {
+    @apply flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left;
+    background: var(--c-surface);
+    border: 1px solid var(--c-line);
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
