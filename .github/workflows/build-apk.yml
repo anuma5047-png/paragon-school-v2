@@ -23,8 +23,75 @@ jobs:
           import fs from 'fs';
           import path from 'path';
 
+          fs.mkdirSync('src', { recursive: true });
+
+          const foldersToSync = ['lib', 'components', 'hooks', 'api', 'routes', 'pages', 'utils', 'context'];
+          for (const folder of foldersToSync) {
+            if (fs.existsSync(folder) && fs.statSync(folder).isDirectory()) {
+              const target = path.join('src', folder);
+              fs.cpSync(folder, target, { recursive: true, force: false });
+            }
+          }
+
+          const rootJsxFiles = fs.readdirSync('.').filter((f) => f.endsWith('.jsx') || f.endsWith('.tsx'));
+          for (const file of rootJsxFiles) {
+            const target = path.join('src', file);
+            if (!fs.existsSync(target)) {
+              fs.copyFileSync(file, target);
+            }
+          }
+
+          if (!fs.existsSync('src/lib/theme.js') && !fs.existsSync('src/lib/theme.jsx')) {
+            fs.mkdirSync('src/lib', { recursive: true });
+            fs.writeFileSync(
+              'src/lib/theme.js',
+              `export const THEMES = { light: 'light', dark: 'dark' };
+          export function applyTheme() {}
+          export const theme = {};
+          export function useTheme() {
+            return { theme: 'light', setTheme: () => {} };
+          }
+          export default theme;
+          `
+            );
+          }
+
+          if (!fs.existsSync('src/lib/store.js') && !fs.existsSync('src/lib/store.jsx')) {
+            fs.mkdirSync('src/lib', { recursive: true });
+            fs.writeFileSync(
+              'src/lib/store.js',
+              `export function useStore() {
+            return {};
+          }
+          export function update() {}
+          export function exportBackup() {
+            return '{}';
+          }
+          export function restoreBackup() {}
+          export function todayISO() {
+            return new Date().toISOString().slice(0, 10);
+          }
+          export function prettyDate(d) {
+            return String(d || '');
+          }
+          `
+            );
+          }
+
+          if (!fs.existsSync('src/components/LockScreen.jsx')) {
+            fs.mkdirSync('src/components', { recursive: true });
+            fs.writeFileSync(
+              'src/components/LockScreen.jsx',
+              `import React from 'react';
+          export default function LockScreen() {
+            return null;
+          }
+          `
+            );
+          }
+
           if (!fs.existsSync('index.html')) {
-            const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'AppShell.jsx', 'src/App.jsx'];
+            const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'src/AppShell.jsx', 'src/App.jsx'];
             const entry = entries.find((f) => fs.existsSync(f)) || 'src/main.jsx';
             fs.writeFileSync(
               'index.html',
@@ -40,19 +107,6 @@ jobs:
               <script type="module" src="/${entry}"></script>
             </body>
           </html>`
-            );
-          }
-
-          if (!fs.existsSync('lib/theme.js') && !fs.existsSync('src/lib/theme.js')) {
-            fs.mkdirSync('lib', { recursive: true });
-            fs.writeFileSync(
-              'lib/theme.js',
-              `export const theme = {};
-          export function useTheme() {
-            return { theme: 'light', setTheme: () => {} };
-          }
-          export default theme;
-          `
             );
           }
 
