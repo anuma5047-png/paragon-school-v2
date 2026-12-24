@@ -112,12 +112,11 @@ jobs:
             }
           }
 
-          if (!fs.existsSync('index.html')) {
-            const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'src/AppShell.jsx', 'src/App.jsx'];
-            const entry = entries.find((f) => fs.existsSync(f)) || 'src/main.jsx';
-            fs.writeFileSync(
-              'index.html',
-              `<!doctype html>
+          const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'src/AppShell.jsx', 'src/App.jsx'];
+          const entry = entries.find((f) => fs.existsSync(f)) || 'src/main.jsx';
+          fs.writeFileSync(
+            'index.html',
+            `<!doctype html>
           <html lang="en">
             <head>
               <meta charset="UTF-8" />
@@ -126,11 +125,18 @@ jobs:
             </head>
             <body>
               <div id="root"></div>
+              <script>
+                window.addEventListener('error', function (e) {
+                  var root = document.getElementById('root');
+                  if (root && !root.dataset.mounted) {
+                    root.innerHTML = '<div style="padding:16px;font-family:sans-serif"><h3>App Load Error</h3><pre style="white-space:pre-wrap">' + (e.message || e) + '</pre></div>';
+                  }
+                });
+              </script>
               <script type="module" src="/${entry}"></script>
             </body>
           </html>`
-            );
-          }
+          );
 
           fs.writeFileSync(
             'vite.config.js',
@@ -139,6 +145,7 @@ jobs:
           import path from 'path';
 
           export default defineConfig({
+            base: './',
             plugins: [react()],
             resolve: {
               alias: {
@@ -152,6 +159,22 @@ jobs:
           });
           `
           );
+
+          fs.writeFileSync(
+            'capacitor.config.json',
+            JSON.stringify(
+              {
+                appId: 'com.paragon.schoolmanagement',
+                appName: 'Paragon Public School',
+                webDir: 'dist',
+                server: {
+                  androidScheme: 'https'
+                }
+              },
+              null,
+              2
+            )
+          );
           SCRIPT
           node setup-apk.mjs
           npm install -D @vitejs/plugin-react || true
@@ -160,7 +183,6 @@ jobs:
       - name: Setup Capacitor Android
         run: |
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          npx cap init "Paragon Public School" "com.paragon.schoolmanagement" --web-dir dist || true
           npx cap add android || true
           npx cap sync android
       - name: Generate icons from assets/pps-logo.png
