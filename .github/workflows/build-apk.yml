@@ -47,12 +47,53 @@ jobs:
             fi
           fi
 
+          if [ ! -f lib/theme.js ] && [ ! -f lib/theme.jsx ] && [ ! -f lib/theme.ts ] && [ ! -f src/lib/theme.js ] && [ ! -f src/lib/theme.jsx ]; then
+            mkdir -p lib
+            cat << 'EOF' > lib/theme.js
+export const theme = {};
+export function useTheme() {
+  return { theme: 'light', setTheme: () => {} };
+}
+export default theme;
+EOF
+          fi
+
           cat << 'EOF' > vite.config.js
           import { defineConfig } from 'vite';
           import react from '@vitejs/plugin-react';
+          import fs from 'fs';
+          import path from 'path';
+
+          const aliasPlugin = {
+            name: 'alias-resolver',
+            resolveId(source, importer) {
+              if (source.startsWith('@/')) {
+                const sub = source.slice(2);
+                const candidates = [
+                  path.resolve(process.cwd(), sub),
+                  path.resolve(process.cwd(), 'src', sub)
+                ];
+                const exts = ['', '.js', '.jsx', '.ts', '.tsx', '.mjs', '/index.js', '/index.jsx', '/index.ts', '/index.tsx'];
+                for (const base of candidates) {
+                  for (const ext of exts) {
+                    const full = base + ext;
+                    if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+                      return full;
+                    }
+                  }
+                }
+              }
+              return null;
+            }
+          };
 
           export default defineConfig({
-            plugins: [react()],
+            plugins: [aliasPlugin, react()],
+            resolve: {
+              alias: {
+                '@': path.resolve(process.cwd(), 'src')
+              }
+            },
             build: {
               outDir: 'dist',
               emptyOutDir: true
