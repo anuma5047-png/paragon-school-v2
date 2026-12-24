@@ -96,7 +96,7 @@ jobs:
           `
           );
 
-          // Safe offline store stub (write .js and .jsx variants)
+          // Safe offline store stub (write .js, .jsx, and src/store/index.js safely)
           const storeStub = `const defaultState = {
             stores: {},
             students: [],
@@ -124,6 +124,7 @@ jobs:
           export function statsFor() { return {}; }
           export default defaultState;
           `;
+          fs.mkdirSync('src/store', { recursive: true });
           fs.writeFileSync('src/lib/store.js', storeStub);
           fs.writeFileSync('src/lib/store.jsx', storeStub);
           fs.writeFileSync('src/store/index.js', storeStub);
@@ -192,14 +193,10 @@ jobs:
               ? './AppShell.jsx'
               : './components/AppShell.jsx';
 
+          // Separate context-guard module imported BEFORE RootComp
           fs.writeFileSync(
-            'src/apk-entry.jsx',
+            'src/context-guard.js',
             `import React from 'react';
-          import { createRoot } from 'react-dom/client';
-          ${cssImport}import { AuthProvider } from './lib/AuthContext.jsx';
-          import RootComp from '${targetComp}';
-
-          // Last-resort guard if any Context returns null and code reads .stores
           const origCreateContext = React.createContext.bind(React);
           React.createContext = function patchedCreateContext(defaultValue) {
             const safeDefault =
@@ -217,6 +214,16 @@ jobs:
             };
             return ctx;
           };
+          `
+          );
+
+          fs.writeFileSync(
+            'src/apk-entry.jsx',
+            `import './context-guard.js';
+          import React from 'react';
+          import { createRoot } from 'react-dom/client';
+          ${cssImport}import { AuthProvider } from './lib/AuthContext.jsx';
+          import RootComp from '${targetComp}';
 
           class ErrorBoundary extends React.Component {
             constructor(props) {
