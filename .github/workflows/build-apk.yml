@@ -90,6 +90,23 @@ jobs:
             );
           }
 
+          if (!fs.existsSync('src/components/AppShell.jsx')) {
+            fs.mkdirSync('src/components', { recursive: true });
+            const sourceShell = fs.existsSync('src/AppShell.jsx') ? 'src/AppShell.jsx' : (fs.existsSync('AppShell.jsx') ? 'AppShell.jsx' : null);
+            if (sourceShell) {
+              fs.copyFileSync(sourceShell, 'src/components/AppShell.jsx');
+            } else {
+              fs.writeFileSync(
+                'src/components/AppShell.jsx',
+                `import React from 'react';
+          export default function AppShell({ children }) {
+            return children || null;
+          }
+          `
+              );
+            }
+          }
+
           if (!fs.existsSync('index.html')) {
             const entries = ['src/main.tsx', 'src/main.jsx', 'src/index.jsx', 'src/index.tsx', 'src/AppShell.jsx', 'src/App.jsx'];
             const entry = entries.find((f) => fs.existsSync(f)) || 'src/main.jsx';
